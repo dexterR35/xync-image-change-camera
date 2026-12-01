@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Reframe an image from 96 camera viewpoints with Qwen Image Edit and ComfyUI.">
+  <title>Xync-camera</title>
+  <link rel="icon" href="/camera-studio/static/favicon.svg">
+  <link rel="stylesheet" href="/camera-studio/static/style.css">
+  <link rel="stylesheet" href="/camera-studio/static/camera.css">
+  <script type="importmap">{"imports":{"three":"/camera-studio/static/three.module.js"}}</script>
+  <script defer src="/camera-studio/static/components.js"></script>
+  <script type="module" src="/camera-studio/static/standalone.js"></script>
+  <script type="module" src="/camera-studio/static/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><i data-icon="x"></i></span>
+      <h1>Xync<em>-camera</em></h1>
+    </div>
+    <div class="top-actions">
+      <div class="engine" id="engine-status" role="status">
+        <span id="engine-light"></span><span id="runtime-indicator">Connecting…</span>
+      </div>
+      <button type="button" id="history-toggle" class="btn btn--ghost" aria-pressed="true" aria-controls="history"><i data-icon="grid"></i>History</button>
+    </div>
+  </header>
+
+  <main class="workbench">
+    <form class="settings" id="settings" aria-label="Generation settings">
+      <div class="fields">
+        <section class="card" aria-labelledby="source-title">
+          <h2 class="card-title" id="source-title">Source</h2>
+          <input class="visually-hidden" type="file" id="image-file" accept="image/png,image/jpeg,image/webp,image/bmp,.png,.jpeg,.jpg,.webp,.bmp">
+          <label class="source-button" for="image-file">
+            <span class="source-thumb" id="source-thumb" aria-hidden="true"><i data-icon="plus"></i></span>
+            <span><strong id="file-name">Choose image</strong><small id="source-detail">PNG, JPEG, WebP or BMP</small></span>
+          </label>
+          <button type="button" id="sample" class="btn btn--ghost">Try a sample</button>
+        </section>
+
+        <section class="card" aria-labelledby="angle-title">
+          <h2 class="card-title" id="angle-title">Camera angles</h2>
+          <div class="camera-options" role="group" aria-label="Camera mode">
+            <button type="button" data-mode="single" aria-pressed="true">Single angle</button>
+            <button type="button" data-mode="multi" aria-pressed="false">Multiple angles</button>
+          </div>
+          <div class="shot-summary">
+            <strong id="shot-title">Front view</strong>
+            <small id="shot-detail">Eye level · Medium shot</small>
+          </div>
+          <div id="variation-field">
+            <label class="row-label" for="variations">Variations</label>
+            <select id="variations"><option value="1">1 image</option><option value="2">2 images</option><option value="3">3 images</option><option value="4">4 images</option><option value="6">6 images</option><option value="8">8 images</option></select>
+          </div>
+          <div id="multi-panel" hidden>
+            <div class="field-heading"><h3 class="card-title">Shot list <span id="shot-count">0 shots</span></h3><button type="button" id="add-shot" class="btn btn--ghost">Add current shot</button></div>
+            <div class="camera-options" role="group" aria-label="Shot presets">
+              <button type="button" data-preset="quarters">4-view turnaround</button><button type="button" data-preset="orbit">8-view orbit</button>
+              <button type="button" data-preset="elevations">Elevation study</button><button type="button" data-preset="all">All 96 views</button>
+            </div>
+            <ul id="shot-list" aria-label="Selected shots"></ul>
+            <button type="button" id="clear-shots" class="btn btn--ghost">Clear list</button>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="prompt-title">
+          <div class="field-heading"><label class="card-title" id="prompt-title" for="prompt">Camera prompt</label><button type="button" id="auto-prompt" class="btn btn--ghost">Reset prompt</button></div>
+          <textarea id="prompt" rows="2" spellcheck="false">&lt;sks&gt; front view eye-level shot medium shot</textarea>
+          <label class="row-label field-gap" for="extra-prompt">Additional direction <span>Optional</span></label>
+          <textarea id="extra-prompt" rows="2" placeholder="Keep the lighting and background consistent"></textarea>
+        </section>
+
+        <section class="card" aria-labelledby="quality-title">
+          <div class="field-heading"><h2 class="card-title" id="quality-title">Quality presets</h2><button type="button" class="btn btn--ghost" id="settings-reset">Reset to Default</button></div>
+          <div class="camera-options sampling-presets" role="group" aria-label="Render profile">
+            <button type="button" data-profile="lightning" aria-pressed="true"><strong>Lightning</strong><small>4 steps · faster</small></button>
+            <button type="button" data-profile="quality" aria-pressed="false"><strong>Quality</strong><small>40 steps · detailed</small></button>
+          </div>
+          <details class="advanced" id="sampling">
+            <summary>Sampling settings</summary>
+            <div class="camera-options">
+              <div><label class="row-label" for="steps">Steps</label><input id="steps" type="number" min="1" max="100" value="4" required></div>
+              <div><label class="row-label" for="cfg">True CFG</label><input id="cfg" type="number" min="0" max="20" step="0.1" value="1" required></div>
+            </div>
+            <label class="row-label field-gap" for="lora-strength">Camera LoRA strength</label><input id="lora-strength" type="number" value="1" step="0.05" min="0" max="2" required>
+            <label class="switch field-gap"><input id="lightning" type="checkbox" checked><span class="track" aria-hidden="true"></span><span>Enable 4-step Lightning LoRA</span></label>
+            <label class="row-label field-gap" for="lightning-strength">Lightning strength</label><input id="lightning-strength" type="number" value="1" step="0.05" min="0" max="2" required>
+            <label class="row-label field-gap" for="seed">Seed</label><input id="seed" type="number" value="42" min="0" max="9007199254740991" step="1" required>
+            <label class="switch field-gap"><input id="randomize" type="checkbox" checked><span class="track" aria-hidden="true"></span><span>Randomize seed</span></label>
+            <label class="row-label field-gap" for="seed-strategy">Batch seed strategy</label><select id="seed-strategy"><option value="same">Same seed for all angles</option><option value="increment">Increment per shot</option><option value="random">Random per shot</option></select>
+            <label class="row-label field-gap" for="denoise">Denoise</label><input id="denoise" type="number" min="0.01" max="1" step="0.01" value="1" required>
+            <label class="row-label field-gap" for="negative-prompt">Negative prompt <span>Optional</span></label><textarea id="negative-prompt" rows="2"></textarea>
+          </details>
+        </section>
+
+        <section class="card" aria-labelledby="size-title">
+          <h2 class="card-title" id="size-title">Output size</h2>
+          <div class="camera-options three" role="group" aria-label="Long edge presets">
+            <button type="button" data-resolution="512" aria-pressed="false">512</button><button type="button" data-resolution="768" aria-pressed="false">768</button><button type="button" data-resolution="1024" aria-pressed="true">1024</button>
+          </div>
+          <div class="camera-options field-gap">
+            <div><label class="row-label" for="width">Width</label><input id="width" type="number" value="1024" min="256" max="2048" step="16" required></div>
+            <div><label class="row-label" for="height">Height</label><input id="height" type="number" value="1024" min="256" max="2048" step="16" required></div>
+          </div>
+          <label class="switch field-gap"><input id="match-aspect" type="checkbox" checked><span class="track" aria-hidden="true"></span><span>Match source aspect ratio</span></label>
+        </section>
+
+      </div>
+      <div class="submit">
+        <div class="submit-meta"><span id="target-size">No image selected</span><button type="button" id="export" class="btn btn--ghost" disabled>Export workflow</button></div>
+        <button class="primary" type="submit" id="render" disabled>Generate angle</button>
+      </div>
+    </form>
+
+    <section class="preview" aria-label="Camera preview">
+      <div id="dropzone">
+        <label id="placeholder" for="image-file" hidden>
+          <span class="drop-icon" aria-hidden="true"><i data-icon="upload"></i></span>
+          <strong>Drop an image to begin</strong><small>or click to browse · PNG, JPEG, WebP or BMP</small>
+        </label>
+        <div id="stage" class="rig-stage">
+          <div id="viewport" aria-label="Interactive 3D camera viewport"></div>
+        </div>
+        <div class="hud hud-top">
+          <div class="chips">
+            <span class="chip" id="dimensions" hidden></span>
+            <p class="chip status" id="status" role="status" hidden></p>
+          </div>
+        </div>
+
+        <div id="canvas-progress" class="canvas-progress" hidden>
+          <div class="render-card">
+            <div class="ring" aria-hidden="true">
+              <svg viewBox="0 0 100 100"><defs><linearGradient id="ring-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c4dff"/><stop offset="1" stop-color="#b79bff"/></linearGradient></defs>
+                <circle cx="50" cy="50" r="44" class="ring-bg"/><circle cx="50" cy="50" r="44" class="ring-fg" id="ring-fg"/></svg>
+              <strong id="render-percent">0%</strong>
+            </div>
+            <span id="render-stage" role="status"></span><span id="render-detail"></span><span id="render-time" class="render-time">0:00</span>
+            <ol class="render-steps" aria-hidden="true"><li>Prepare</li><li>Queue</li><li>Generate</li><li>Save</li></ol>
+            <div class="render-progress-bar" role="progressbar" aria-label="Camera generation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+            <button type="button" id="stop" class="btn cancel-run"><i data-icon="x"></i>Cancel</button>
+          </div>
+        </div>
+
+        <div class="hud hud-bottom" id="view-tools">
+          <div id="rig-tools">
+            <div class="pill" role="group" aria-label="Camera rig controls">
+              <button type="button" data-rig-mode="shot" aria-pressed="true" title="Drag to move the shot camera. Use the arrow keys to change angles.">Move camera</button>
+              <button type="button" data-rig-mode="inspect" aria-pressed="false" title="Drag to orbit or Shift-drag to pan">Orbit preview</button>
+              <span class="sep" aria-hidden="true"></span>
+              <button type="button" data-rig-axis="x" title="View from the right (+X)">X</button>
+              <button type="button" data-rig-axis="y" title="View from above (+Y)">Y</button>
+              <button type="button" data-rig-axis="z" title="View from the front (+Z)">Z</button>
+            </div>
+            <div class="pill" role="group" aria-label="Camera rig zoom and view">
+              <button type="button" data-rig-zoom="out" aria-label="Zoom out">−</button><output id="rig-zoom-value" aria-label="Magnification">100%</output><button type="button" data-rig-zoom="in" aria-label="Zoom in">+</button>
+              <span class="sep" aria-hidden="true"></span>
+              <button type="button" id="rig-fit">Fit</button><button type="button" id="reset-camera">Reset camera</button><button type="button" id="rig-fullscreen" aria-pressed="false">Full screen</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside id="history" class="history" aria-label="Queue and history">
+      <div class="history-head">
+        <div class="panel-tabs" role="group" aria-label="Job lists">
+          <button type="button" id="queue-tab" class="btn btn--ghost" aria-pressed="false">Queue <span id="queue-count">0</span></button>
+          <button type="button" id="history-tab" class="btn btn--ghost" aria-pressed="true">History</button>
+        </div>
+        <div class="history-actions">
+          <button type="button" id="download-all" class="btn btn--ghost btn--icon" title="Download renders as ZIP" aria-label="Download renders as ZIP" disabled><i data-icon="download"></i></button>
+          <button type="button" id="clear-results" class="btn btn--ghost btn--icon" title="Clear history" aria-label="Clear history" disabled><i data-icon="trash"></i></button>
+          <button type="button" id="history-refresh" class="btn btn--ghost btn--icon" title="Refresh history" aria-label="Refresh history"><i data-icon="refresh"></i></button>
+        </div>
+      </div>
+      <div id="queue-panel" class="history-scroll" hidden><ol id="queue-list"></ol></div>
+      <div id="history-scroll" class="history-scroll"><ul id="history-list"></ul></div>
+    </aside>
+  </main>
+
+  <dialog id="result-dialog" class="modal" aria-labelledby="result-title">
+    <div class="modal-head"><h2 id="result-title">Before and after</h2><button type="button" id="result-close" class="btn btn--ghost btn--icon" aria-label="Close comparison"><i data-icon="x"></i></button></div>
+    <div class="modal-body">
+      <div class="comparison">
+        <div class="comparison-labels" aria-hidden="true"><span>Before</span><span>After</span></div>
+        <div id="comparison-frame">
+          <img id="compare-result" alt="After · Generated camera angle" draggable="false">
+          <img id="compare-original" alt="Before · Original image" draggable="false">
+        </div>
+        <label class="comparison-slider">
+          <span class="visually-hidden">Before and after comparison</span>
+          <input id="compare-slider" type="range" min="0" max="100" value="50">
+        </label>
+      </div>
+      <div class="result-actions">
+        <button type="button" id="reuse-image" class="btn">Use as input</button>
+        <button type="button" id="reuse-settings" class="btn">Reuse settings</button>
+        <a id="download" class="btn btn--outline" download><i data-icon="download"></i>Download</a>
+      </div>
+    </div>
+  </dialog>
+  <div id="toast" class="chip" role="status" hidden></div>
+</body>
+</html>
