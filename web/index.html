@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/camera-studio/static/camera.css">
   <script type="importmap">{"imports":{"three":"/camera-studio/static/three.module.js"}}</script>
   <script defer src="/camera-studio/static/components.js"></script>
+  <script defer src="/camera-studio/static/models-button.js"></script>
   <script type="module" src="/camera-studio/static/standalone.js"></script>
   <script type="module" src="/camera-studio/static/app.js"></script>
 </head>
@@ -23,6 +24,7 @@
       <div class="engine" id="engine-status" role="status">
         <span id="engine-light"></span><span id="runtime-indicator">Connecting…</span>
       </div>
+      <span data-xync-models data-status="/camera/runtime" data-start="/camera/runtime/models" data-adapter="camera"></span>
       <button type="button" id="history-toggle" class="btn btn--ghost" aria-pressed="true" aria-controls="history"><i data-icon="grid"></i>History</button>
     </div>
   </header>
